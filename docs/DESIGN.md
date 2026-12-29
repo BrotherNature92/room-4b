@@ -146,7 +146,7 @@ So when Dex acts, Vera's reaction is rewritten; when Vera acts, Dex's reaction i
 - **Running log:** one plain line per action, with the day and shift, plus one opening line. Example:
   `Dex moved Vera's mug to the far corner of her desk. Vera's order -8, respect -2; Dex's attention +8, fun +18. Vera's grudge +1.`
   Changes that are zero because of a limit are written as "Vera's order stays at 0 (limit)". Zero memory changes are left out of the line, so a prank at warmth 0 does not repeat "warmth stays at 0". The event is still recorded in memory. The log keeps the newest 600 entries.
-- **Day highlight:** when shift 8 ends, the day's highest-impact action (absolute actual need change + 3 per absolute actual memory change), then reports:
+- **Day highlight:** when shift 8 ends, the game picks the day's highest-impact action (absolute actual need change + 3 per absolute actual memory change), then reports:
   1. that action's sentence,
   2. the day's net grudge and net warmth change, including the per-shift cooling. If the net is zero but actions made feelings flare, it says so ("Grudges flared and warmth flickered, then both cooled."); otherwise "The temperature held steady.",
   3. who clocked out with low needs: "Dex clocked out bored." and/or "Vera clocked out rattled."; otherwise "Both clocked out steady."
@@ -169,11 +169,14 @@ Progress, clock speed, pause state, log, highlight, memory ledger, and RNG state
 
 ## 10. Look and feel
 
-- A side-on cutaway room drawn in SVG: one wall, one floor, two wooden desks facing each other across a centre aisle, and a dark alcove at the back with a high-backed empty chair. A sign above it reads "THE BOSS CHAIR — Empty for now. It will matter later."
-- Dex is lanky, in a clay-orange cardigan with a crooked tie. Vera is upright, in a deep-teal blazer with a sharp bob, pearl earring, and gold glasses. Both are drawn from simple chunky shapes with ink outlines.
-- The selected character gets a dashed ring. Last actions appear in speech-bubble labels. Faces change for smug, stern, soft, and focused expressions. The room reacts with small movement, not with extra mechanics.
-- Inspector: needs bars, mood tags, grudge and warmth pips, the current layoff or complaint pull, care percentage, and the newest memories. Clicking either character in the room, or the name tabs in the inspector, switches the view. Dex is selected on first load.
-- The interface uses warm paper tones, Fraunces for display text, and DM Sans for body text. Fonts are bundled at build time; no image assets are loaded at runtime.
+- The room is a **low-poly 3D isometric scene** rendered with Three.js and WebGL. The camera is orthographic, fixed at a classic isometric angle looking down into the open corner of the room. The player does not orbit or zoom the camera; they watch the room the same way every time.
+- Geometry is built from untextured, flat-shaded primitives: a matte wood floor slab, two cutaway walls (soft sage with cream trim), two wooden desks with thin legs, low-poly laptops, mugs, folders, sticky notes, a round centre rug, a window, a rules poster, a small memo board, and a potted plant. There are no external models, no image textures, and no heavy post-processing. Lighting is one soft key directional light plus ambient fill, with flat contact shadows under the furniture.
+- The back corner is a dark, framed alcove with a raised dais and a high-backed maroon chair that nobody sits in. A floating label above it reads **"THE BOSS CHAIR — Empty for now. It will matter later."** Nothing in the slice fills the chair or changes its state. There is no boss entity.
+- Dex sits at the left desk in a clay-orange cardigan with a dark tie and rounded hair cap. Vera sits at the right desk in a deep-teal blazer with a dark bob, gold glasses, and a pearl earring. Both are made from low-segment spheres, cylinders, and boxes so their silhouettes read clearly at phone size. Each character sits slightly in front of a simple chair behind their desk.
+- State is shown through the scene, not only through numbers. The selected character gets a soft gold ring at their feet and a small floating diamond marker over their head. A floating name tag sits above each person and is also a tappable/clickable control for the inspector. The latest action appears as a compact speech-bubble label over the desk. Dex's face changes between idle, smug, happy, focused, and snippy; Vera's changes between idle, stern, soft, and focused. A new action gives a short bounce or lean. Idle motion is a subtle bob. These are presentation only and add no new rules.
+- Clicking or tapping a character in the 3D scene selects them for the inspector. Raycasting picks the nearest character hit box. The inspector's name tabs remain available for keyboard and screen-reader users, and the floating name tags are real buttons.
+- **Phone fit (390 × 844):** the scene fills the card width, uses a square stage on narrow screens, and frames the full room without sideways scrolling. The device pixel ratio is capped at 2, the canvas resizes with its container, and the labels are positioned by projecting their world anchors into the canvas. If WebGL is unavailable, the scene card shows a short fallback message while the rest of the game keeps working.
+- Inspector: needs bars, mood tags, grudge and warmth pips, the current layoff or complaint pull, care percentage, and the newest memories. Dex is selected on first load. The rest of the interface keeps the warm paper tones, Fraunces for display text, and DM Sans for body text. Fonts are bundled at build time; no image assets are loaded at runtime.
 
 ## 11. Out of scope for this slice
 

@@ -1,0 +1,33 @@
+/* Phone fit for the 3D isometric scene. */
+
+@media (max-width: 540px) {
+  .scene-stage {
+    aspect-ratio: 1 / 1;
+  }
+
+  .scene-tag {
+    gap: 5px;
+    padding: 4px 9px 4px 7px;
+    font-size: 11px;
+  }
+
+  .scene-bubble {
+    gap: 5px;
+    max-width: 165px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+
+  .scene-boss-hint {
+    max-width: 166px;
+    padding: 5px 8px 6px;
+  }
+
+  .scene-boss-hint strong {
+    font-size: 8.5px;
+  }
+
+  .scene-boss-hint span {
+    font-size: 10px;
+  }
+}
