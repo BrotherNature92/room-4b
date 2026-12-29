@@ -1,9 +1,22 @@
-import type { KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { ACTION_BY_ID } from '../game/actions';
-import { CHARACTERS, actorName } from '../game/characters';
-import type { ActionId, ActionKind, ActorId, GameState } from '../game/types';
-import { DexFigure, VeraFigure } from './SceneFigures';
-import { BossAlcove, DexDesk, VeraDesk, WallDecor } from './SceneFurniture';
+import { ACTOR_IDS, CHARACTERS, actorName } from '../game/characters';
+import type { ActionId, ActorId, GameState } from '../game/types';
+import {
+  buildCharacter,
+  type CharacterExpression,
+  type CharacterRig,
+} from '../scene/characters';
+import { buildRoom, buildStation } from '../scene/room';
+import {
+  ACTOR_ANCHORS,
+  BOSS_ANCHOR,
+  CHARACTER_LOCAL_Z,
+  facingRotation,
+  fitOrthoBounds,
+  pixelRatioFor,
+} from '../scene/view';
 
 interface OfficeSceneProps {
   state: GameState;
@@ -11,35 +24,27 @@ interface OfficeSceneProps {
   onInspect: (actor: ActorId) => void;
 }
 
-type DexExpression = 'idle' | 'smug' | 'happy' | 'focused' | 'snippy';
-type VeraExpression = 'idle' | 'stern' | 'soft' | 'focused';
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
-const INK = '#1c2a2a';
-
-const BUBBLES: Record<ActorId, { cx: number; top: number; width: number }> = {
-  dex: { cx: 150, top: 124, width: 186 },
-  vera: { cx: 846, top: 122, width: 186 },
-};
-
-function dexExpression(state: GameState): DexExpression {
-  switch (state.lastActions.dex) {
-    case 'dex-mug':
-    case 'dex-label':
-      return 'smug';
-    case 'dex-glare':
-      return 'snippy';
-    case 'dex-work':
-      return 'focused';
-    case 'dex-chat':
-    case 'dex-favor':
-      return 'happy';
-    default:
-      return 'idle';
+function expressionFor(actor: ActorId, actionId: ActionId | undefined): CharacterExpression {
+  if (actor === 'dex') {
+    switch (actionId) {
+      case 'dex-mug':
+      case 'dex-label':
+        return 'smug';
+      case 'dex-glare':
+        return 'snippy';
+      case 'dex-work':
+        return 'focused';
+      case 'dex-chat':
+      case 'dex-favor':
+        return 'happy';
+      default:
+        return 'idle';
+    }
   }
-}
 
-function veraExpression(state: GameState): VeraExpression {
-  switch (state.lastActions.vera) {
+  switch (actionId) {
     case 'vera-complaint':
     case 'vera-glare':
       return 'stern';
@@ -53,203 +58,278 @@ function veraExpression(state: GameState): VeraExpression {
   }
 }
 
-function onCharacterKey(event: KeyboardEvent<SVGGElement>, actor: ActorId, onInspect: (actor: ActorId) => void) {
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault();
-    onInspect(actor);
-  }
-}
-
-function BubbleGlyph({ kind, x, y }: { kind: ActionKind; x: number; y: number }) {
-  const light = '#fff8ec';
-  switch (kind) {
-    case 'prank':
-      return (
-        <g transform={`translate(${x} ${y})`} fill={light} stroke="none">
-          <path d="M0 -8 L2.2 -2.2 L8 0 L2.2 2.2 L0 8 L-2.2 2.2 L-8 0 L-2.2 -2.2 Z" />
-          <circle cx="6" cy="-6" r="1.5" />
-        </g>
-      );
-    case 'complaint':
-      return (
-        <g transform={`translate(${x} ${y})`} fill={light} stroke="none">
-          <rect x="-1.8" y="-8" width="3.6" height="10.5" rx="1.8" />
-          <circle cx="0" cy="6" r="2.1" />
-        </g>
-      );
-    case 'glare':
-      return (
-        <g transform={`translate(${x} ${y})`} fill="none" stroke={light} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M-7 -4 L-2 0 L-7 4" />
-          <path d="M7 -4 L2 0 L7 4" />
-        </g>
-      );
-    case 'chat':
-      return (
-        <g transform={`translate(${x} ${y})`} fill={light} stroke="none">
-          <circle cx="-5" cy="0" r="1.9" />
-          <circle cx="0" cy="0" r="1.9" />
-          <circle cx="5" cy="0" r="1.9" />
-        </g>
-      );
-    case 'favor':
-      return (
-        <g transform={`translate(${x - 7} ${y - 7}) scale(0.6)`} fill={light} stroke="none">
-          <path d="M12 21s-8-4.9-8-10.5A4.6 4.6 0 0 1 12 7.4a4.6 4.6 0 0 1 8 3.1C20 16.1 12 21 12 21z" />
-        </g>
-      );
-    case 'work':
-    default:
-      return (
-        <g transform={`translate(${x} ${y})`} fill="none" stroke={light} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="-7" y="-6" width="14" height="9" rx="2" />
-          <path d="M-9 7 L9 7" />
-        </g>
-      );
-  }
-}
-
-function ActionBubble({ actor, actionId, animateKey }: { actor: ActorId; actionId: ActionId; animateKey: string }) {
-  const action = ACTION_BY_ID[actionId];
-  const { cx, top, width } = BUBBLES[actor];
-  const left = cx - width / 2;
-  const tailStart = width / 2 - 11;
-  const tailTip = width / 2 - 3;
-  const accent = CHARACTERS[actor].accent;
-
-  return (
-    <g transform={`translate(${left} ${top})`} key={animateKey} aria-hidden="true">
-      <g className="action-bubble">
-        <path
-          d={`M${tailStart} 42 L${tailTip} 60 L${tailStart + 20} 42 Z`}
-          fill="#fff8ea"
-          stroke={INK}
-          strokeWidth="4"
-          strokeLinejoin="round"
-        />
-        <rect x="2" y="5" width={width} height="46" rx="16" fill={INK} opacity="0.14" />
-        <rect x="0" y="0" width={width} height="46" rx="16" fill="#fff8ea" stroke={INK} strokeWidth="4" />
-        <circle cx="24" cy="23" r="13" fill={accent} stroke={INK} strokeWidth="3" />
-        <BubbleGlyph kind={action.kind} x={24} y={23} />
-        <text x="45" y="29" className="svg-bubble-label">
-          {action.label}
-        </text>
-      </g>
-    </g>
-  );
-}
-
-function SelectHalo({ cx, cy }: { cx: number; cy: number }) {
-  return (
-    <g className="select-halo" aria-hidden="true">
-      <ellipse cx={cx} cy={cy} rx="68" ry="66" fill="none" stroke="#fff4da" strokeWidth="9" opacity="0.92" />
-      <ellipse className="select-halo__dash" cx={cx} cy={cy} rx="68" ry="66" fill="none" stroke={INK} strokeWidth="3.2" strokeDasharray="9 8" strokeLinecap="round" />
-    </g>
-  );
-}
-
 export function OfficeScene({ state, inspected, onInspect }: OfficeSceneProps) {
-  const dexExpr = dexExpression(state);
-  const veraExpr = veraExpression(state);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
+  const stateRef = useRef(state);
+  const inspectedRef = useRef(inspected);
+  const onInspectRef = useRef(onInspect);
+  const [failed, setFailed] = useState(false);
+
+  stateRef.current = state;
+  inspectedRef.current = inspected;
+  onInspectRef.current = onInspect;
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const mount = mountRef.current;
+    if (!stage || !mount) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    } catch {
+      setFailed(true);
+      return;
+    }
+    setFailed(false);
+
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const canvas = renderer.domElement;
+    canvas.className = 'scene-canvas';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute(
+      'aria-label',
+      `Low-poly isometric view of Room 4B with ${actorName('dex')} at the left desk, ${actorName('vera')} at the right desk, and the empty boss chair at the back.`,
+    );
+    mount.appendChild(canvas);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-6, 6, 4.5, -4.5, 0.1, 80);
+    const target = new THREE.Vector3(0, 0.92, -0.35);
+    camera.position.copy(target).addScaledVector(new THREE.Vector3(1, 1, 1).normalize(), 26);
+    camera.lookAt(target);
+
+    // Flat, soft lighting: one key light, one cool fill, and a warm hemisphere.
+    scene.add(new THREE.HemisphereLight('#fffaf0', '#796b5f', 1.9));
+    const key = new THREE.DirectionalLight('#fff1d6', 2.0);
+    key.position.set(5, 9, 7);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight('#cfe6e3', 0.75);
+    fill.position.set(-6, 4, -4);
+    scene.add(fill);
+
+    scene.add(buildRoom());
+
+    const rigs = {} as Record<ActorId, CharacterRig>;
+    const hitboxes: THREE.Mesh[] = [];
+    const labelAnchors: Record<string, THREE.Vector3> = {
+      boss: new THREE.Vector3(BOSS_ANCHOR.x, 3.1, BOSS_ANCHOR.z),
+    };
+
+    for (const actor of ACTOR_IDS) {
+      const anchor = ACTOR_ANCHORS[actor];
+      const other = ACTOR_ANCHORS[actor === 'dex' ? 'vera' : 'dex'];
+      const rotation = facingRotation(anchor, other);
+
+      const station = buildStation(actor);
+      station.position.set(anchor.x, 0, anchor.z);
+      station.rotation.y = rotation;
+      scene.add(station);
+
+      const rig = buildCharacter(actor);
+      rig.root.position.set(0, 0, CHARACTER_LOCAL_Z);
+      rig.lastActionId = stateRef.current.lastActions[actor];
+      station.add(rig.root);
+      rigs[actor] = rig;
+      hitboxes.push(rig.hitbox);
+
+      const toWorld = (y: number): THREE.Vector3 =>
+        new THREE.Vector3(0, y, CHARACTER_LOCAL_Z)
+          .applyAxisAngle(Y_AXIS, rotation)
+          .add(new THREE.Vector3(anchor.x, 0, anchor.z));
+      labelAnchors[`${actor}-tag`] = toWorld(2.5);
+    }
+
+    let viewWidth = 1;
+    let viewHeight = 1;
+
+    const resize = (): void => {
+      const rect = stage.getBoundingClientRect();
+      viewWidth = Math.max(1, rect.width);
+      viewHeight = Math.max(1, rect.height);
+      const bounds = fitOrthoBounds(viewWidth / viewHeight);
+      camera.left = bounds.left;
+      camera.right = bounds.right;
+      camera.top = bounds.top;
+      camera.bottom = bounds.bottom;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio || 1));
+      renderer.setSize(viewWidth, viewHeight, false);
+    };
+
+    resize();
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(stage);
+    window.addEventListener('resize', resize);
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    const actorAt = (event: PointerEvent | MouseEvent): ActorId | null => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      scene.updateMatrixWorld(true);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(hitboxes, false);
+      return hits.length > 0 ? (hits[0].object.userData.actor as ActorId) : null;
+    };
+
+    const handleClick = (event: MouseEvent): void => {
+      const actor = actorAt(event);
+      if (actor) onInspectRef.current(actor);
+    };
+    const handlePointerMove = (event: PointerEvent): void => {
+      canvas.style.cursor = actorAt(event) ? 'pointer' : 'default';
+    };
+
+    canvas.addEventListener('click', handleClick);
+    canvas.addEventListener('pointermove', handlePointerMove);
+
+    const projected = new THREE.Vector3();
+    const layoutLabels = (): void => {
+      const overlay = stage.querySelector('.scene-overlay');
+      if (!overlay) return;
+      overlay.querySelectorAll<HTMLElement>('[data-anchor]').forEach((label) => {
+        const key = label.dataset.anchor;
+        const anchor = key ? labelAnchors[key] : undefined;
+        if (!anchor) return;
+        projected.copy(anchor).project(camera);
+        let top = (-projected.y * 0.5 + 0.5) * viewHeight;
+        // Stack the action bubble above the name tag with a clear gap at every stage size.
+        if (label.classList.contains('scene-bubble')) top -= 36;
+        label.style.left = `${((projected.x * 0.5 + 0.5) * viewWidth).toFixed(1)}px`;
+        label.style.top = `${top.toFixed(1)}px`;
+      });
+    };
+
+    const clock = new THREE.Clock();
+    let frame = 0;
+
+    const animate = (): void => {
+      frame = requestAnimationFrame(animate);
+      const time = clock.getElapsedTime();
+      const now = performance.now();
+      const current = stateRef.current;
+      const selectedActor = inspectedRef.current;
+
+      ACTOR_IDS.forEach((actor, index) => {
+        const rig = rigs[actor];
+        const actionId = current.lastActions[actor];
+        rig.setExpression(expressionFor(actor, actionId));
+
+        if (rig.lastActionId !== actionId) {
+          rig.lastActionId = actionId;
+          rig.actionStart = actionId ? now : -Infinity;
+        }
+
+        let bounce = 0;
+        let lean = 0;
+        const actionAge = (now - rig.actionStart) / 1000;
+        if (actionAge >= 0 && actionAge < 0.65) {
+          const pulse = Math.sin((actionAge / 0.65) * Math.PI);
+          bounce = pulse * 0.13;
+          lean = pulse * (actor === 'dex' ? 0.07 : -0.055);
+        }
+
+        rig.body.position.y = Math.sin(time * 1.7 + index * 1.9) * 0.012 + bounce;
+        rig.body.rotation.x = lean;
+
+        const selected = selectedActor === actor;
+        rig.ring.visible = selected;
+        rig.marker.visible = selected;
+        if (selected) {
+          const pulse = 0.5 + 0.5 * Math.sin(time * 3);
+          rig.ring.scale.setScalar(1 + pulse * 0.05);
+          (rig.ring.material as THREE.MeshBasicMaterial).opacity = 0.75 + pulse * 0.25;
+          rig.marker.position.y = 2.28 + Math.sin(time * 3) * 0.07;
+          rig.marker.rotation.y = time * 1.6;
+        }
+      });
+
+      renderer.render(scene, camera);
+      layoutLabels();
+    };
+
+    animate();
+
+    return () => {
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', resize);
+      canvas.removeEventListener('click', handleClick);
+      canvas.removeEventListener('pointermove', handlePointerMove);
+
+      scene.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        if (mesh.material) {
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          materials.forEach((material) => material.dispose());
+        }
+      });
+      renderer.dispose();
+      canvas.remove();
+    };
+  }, []);
+
   const tickKey = (state.day - 1) * 8 + state.shift;
-  const lastDexAction = state.lastActions.dex;
-  const lastVeraAction = state.lastActions.vera;
 
   return (
-    <div className="scene-scroll">
-      <svg
-        className="scene-svg"
-        viewBox="0 0 1000 560"
-        role="img"
-        aria-label={`Office room with ${actorName('dex')} at the left desk, ${actorName('vera')} at the right desk, and an empty boss chair at the back.`}
-      >
-        <defs>
-          <linearGradient id="wallWash" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#dce8dd" />
-            <stop offset="1" stopColor="#c6d8cf" />
-          </linearGradient>
-          <linearGradient id="floorWash" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#e2b07e" />
-            <stop offset="1" stopColor="#cf9461" />
-          </linearGradient>
-          <pattern id="wallDots" width="26" height="26" patternUnits="userSpaceOnUse">
-            <circle cx="4" cy="4" r="1.2" fill="#ffffff" opacity="0.28" />
-          </pattern>
-        </defs>
+    <div className="scene-stage" ref={stageRef}>
+      <div className="scene-mount" ref={mountRef} />
+      {failed ? (
+        <div className="scene-fallback" role="status">
+          <strong>3D view needs WebGL.</strong>
+          <span>The game still works. Use the {actorName('dex')} and {actorName('vera')} tabs below to inspect them.</span>
+        </div>
+      ) : (
+        <div className="scene-overlay">
+          {ACTOR_IDS.map((actor) => (
+            <button
+              key={actor}
+              type="button"
+              className={`scene-tag ${inspected === actor ? 'is-selected' : ''}`}
+              data-anchor={`${actor}-tag`}
+              aria-label={`Inspect ${actorName(actor)}`}
+              aria-pressed={inspected === actor}
+              onClick={() => onInspect(actor)}
+            >
+              <span className="scene-tag-dot" style={{ background: CHARACTERS[actor].accent }} aria-hidden="true" />
+              {actorName(actor)}
+            </button>
+          ))}
 
-        {/* wall */}
-        <rect x="0" y="0" width="1000" height="320" fill="url(#wallWash)" />
-        <rect x="0" y="0" width="1000" height="320" fill="url(#wallDots)" />
-        <rect x="0" y="0" width="1000" height="12" fill={INK} opacity="0.85" />
-        <rect x="0" y="298" width="1000" height="22" fill="#f3e8d5" stroke={INK} strokeWidth="4" />
+          {ACTOR_IDS.map((actor) => {
+            const actionId = state.lastActions[actor];
+            if (!actionId) return null;
+            return (
+              <div
+                key={`${actor}-${tickKey}-${actionId}`}
+                className={`scene-bubble scene-bubble--${actor}`}
+                data-anchor={`${actor}-tag`}
+                aria-hidden="true"
+              >
+                <span className="scene-bubble-dot" style={{ background: CHARACTERS[actor].accent }} />
+                {ACTION_BY_ID[actionId].label}
+              </div>
+            );
+          })}
 
-        <WallDecor />
-        <BossAlcove />
-
-        {/* floor */}
-        <rect x="0" y="318" width="1000" height="242" fill="url(#floorWash)" />
-        <line x1="0" y1="318" x2="1000" y2="318" stroke={INK} strokeWidth="5" />
-        <g stroke="#b77f52" strokeWidth="2.5" opacity="0.55">
-          <path d="M0 366 H1000" />
-          <path d="M0 430 H1000" />
-          <path d="M0 508 H1000" />
-          <path d="M84 318 L44 366 M250 318 L228 366 M420 318 L412 366 M610 318 L618 366 M790 318 L826 366 M936 318 L984 366" />
-          <path d="M152 366 L110 430 M350 366 L328 430 M530 366 L534 430 M710 366 L736 430 M880 366 L918 430" />
-        </g>
-
-        {/* boss dais and centre rug */}
-        <ellipse cx="500" cy="453" rx="142" ry="86" fill="#8d4a3b" opacity="0.16" />
-        <ellipse cx="500" cy="448" rx="140" ry="84" fill="#b75f4c" stroke={INK} strokeWidth="4" />
-        <ellipse cx="500" cy="448" rx="118" ry="67" fill="none" stroke="#edcfa1" strokeWidth="4" strokeDasharray="11 10" opacity="0.9" />
-        <ellipse cx="500" cy="448" rx="94" ry="49" fill="#c06955" />
-        <rect x="356" y="294" width="288" height="20" rx="7" fill="#a9734c" stroke={INK} strokeWidth="4" />
-        <rect x="372" y="278" width="256" height="22" rx="7" fill="#d3a16f" stroke={INK} strokeWidth="4" />
-        <text x="500" y="294" textAnchor="middle" className="svg-dais-label">
-          RESERVED
-        </text>
-
-        {/* Dex, left desk */}
-        <g
-          className={`character-hit ${inspected === 'dex' ? 'is-selected' : ''}`}
-          role="button"
-          tabIndex={0}
-          aria-label={`Inspect ${actorName('dex')}`}
-          aria-pressed={inspected === 'dex'}
-          onClick={() => onInspect('dex')}
-          onKeyDown={(event) => onCharacterKey(event, 'dex', onInspect)}
-        >
-          <title>{`Inspect ${actorName('dex')}`}</title>
-          {inspected === 'dex' && <SelectHalo cx={154} cy={266} />}
-          <g key={`dex-figure-${lastDexAction ?? 'idle'}-${tickKey}`} className={`figure-pop ${lastDexAction ? 'figure-pop--active' : ''}`}>
-            <DexFigure expression={dexExpr} />
-          </g>
-          <DexDesk />
-          <rect className="character-hit__pad" x="36" y="198" width="414" height="334" fill="transparent" />
-        </g>
-
-        {/* Vera, right desk */}
-        <g
-          className={`character-hit ${inspected === 'vera' ? 'is-selected' : ''}`}
-          role="button"
-          tabIndex={0}
-          aria-label={`Inspect ${actorName('vera')}`}
-          aria-pressed={inspected === 'vera'}
-          onClick={() => onInspect('vera')}
-          onKeyDown={(event) => onCharacterKey(event, 'vera', onInspect)}
-        >
-          <title>{`Inspect ${actorName('vera')}`}</title>
-          {inspected === 'vera' && <SelectHalo cx={846} cy={266} />}
-          <g key={`vera-figure-${lastVeraAction ?? 'idle'}-${tickKey}`} className={`figure-pop ${lastVeraAction ? 'figure-pop--active' : ''}`}>
-            <VeraFigure expression={veraExpr} />
-          </g>
-          <VeraDesk />
-          <rect className="character-hit__pad" x="550" y="198" width="414" height="334" fill="transparent" />
-        </g>
-
-        {/* action bubbles sit on top of everything */}
-        {lastDexAction && <ActionBubble actor="dex" actionId={lastDexAction} animateKey={`dex-bubble-${tickKey}`} />}
-        {lastVeraAction && <ActionBubble actor="vera" actionId={lastVeraAction} animateKey={`vera-bubble-${tickKey}`} />}
-      </svg>
+          <div className="scene-boss-hint" data-anchor="boss">
+            <strong>THE BOSS CHAIR</strong>
+            <span>
+              Empty for now.
+              <br />
+              It will matter later.
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
