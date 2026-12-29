@@ -1,6 +1,6 @@
 # Room 4B
 
-A small hands-off office life sim slice: one room, two facing desks, two people, and one empty boss chair.
+A small hands-off office life sim slice: one low-poly 3D isometric room, two facing desks, two people, and one empty boss chair.
 
 **Play:** https://brothernature92.github.io/room-4b/
 
