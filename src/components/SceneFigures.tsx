@@ -22,7 +22,13 @@ export function DexFigure({ expression }: { expression: DexExpression }) {
         strokeLinejoin="round"
       />
       <path d="M134 330 L154 368 L174 330 Z" fill="#fff7e8" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-      <path d="M150 336 L158 336 L163 372 L154 382 L146 372 Z" fill="#2f6f73" stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
+      <path
+        d="M150 336 L158 336 L163 372 L154 382 L146 372 Z"
+        fill="#2f6f73"
+        stroke={INK}
+        strokeWidth="3.5"
+        strokeLinejoin="round"
+      />
       <path d="M118 384 C128 374 136 368 144 365" fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" opacity="0.45" />
       <circle cx="128" cy="404" r="4" fill="#fff7e8" stroke={INK} strokeWidth="2.5" />
 
@@ -51,7 +57,7 @@ export function DexFigure({ expression }: { expression: DexExpression }) {
       ) : expression === 'smug' ? (
         <path d="M131 254 Q140 249 148 253 M160 253 Q169 249 178 254" fill="none" stroke={INK} strokeWidth="4.5" strokeLinecap="round" />
       ) : expression === 'focused' ? (
-        <path d="M131 258 L148 258" fill="none" stroke={INK} strokeWidth="4.5" strokeLinecap="round" />
+        <path d="M131 258 L148 258 M160 258 L178 258" fill="none" stroke={INK} strokeWidth="4.5" strokeLinecap="round" />
       ) : (
         <path d="M131 256 Q140 250 148 254 M160 254 Q169 250 178 256" fill="none" stroke={INK} strokeWidth="4.5" strokeLinecap="round" />
       )}
