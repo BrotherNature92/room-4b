@@ -200,9 +200,15 @@ export function OfficeScene({ state, inspected, onInspect }: OfficeSceneProps) {
         if (!anchor) return;
         projected.copy(anchor).project(camera);
         let top = (-projected.y * 0.5 + 0.5) * viewHeight;
-        // Stack the action bubble above the name tag with a clear gap at every stage size.
-        if (label.classList.contains('scene-bubble')) top -= 36;
-        label.style.left = `${((projected.x * 0.5 + 0.5) * viewWidth).toFixed(1)}px`;
+        let left = (projected.x * 0.5 + 0.5) * viewWidth;
+        if (label.classList.contains('scene-bubble')) {
+          // Stack the action bubble above the name tag with a clear gap at every stage size.
+          top -= 36;
+          // Keep wide bubbles inside the stage on narrow phones.
+          const halfWidth = label.offsetWidth / 2;
+          left = Math.min(Math.max(left, halfWidth + 4), Math.max(halfWidth + 4, viewWidth - halfWidth - 4));
+        }
+        label.style.left = `${left.toFixed(1)}px`;
         label.style.top = `${top.toFixed(1)}px`;
       });
     };
